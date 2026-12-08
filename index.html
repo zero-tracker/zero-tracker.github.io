@@ -1968,6 +1968,50 @@
       }, { rootMargin: '220px 0px' });
       vids.forEach(v => io.observe(v));
     })();
+    // Smart staged background preloader: runs automatically once Hero 3D MuJoCo WASM is live
+    // so below-the-fold real-robot & simulation videos play 0ms-instantly when scrolled into view!
+    window.startBackgroundPreload = (function() {
+      let started = false;
+      return function() {
+        if (started) return;
+        started = true;
+        if (navigator.connection && navigator.connection.saveData) return;
+
+        // Wave 1: Stagger-buffer all 4 lightweight real-world Unitree G1 videos (~10.3 MB total)
+        const realVids = Array.from(document.querySelectorAll('video.real-vid'));
+        realVids.forEach((vid, idx) => {
+          setTimeout(() => {
+            if (!vid.src && vid.dataset.src) {
+              vid.preload = 'auto';
+              vid.src = vid.dataset.src;
+              vid.load();
+            }
+          }, idx * 280);
+        });
+
+        // Wave 2: Warm up default 16-humanoid simulation video without auto-playing offscreen
+        setTimeout(() => {
+          const sv = document.getElementById('stageVideo');
+          if (sv && !stageVidLoaded) {
+            const [mp4, poster] = VID_MAP[curLighting][curVidIdx];
+            sv.poster = poster;
+            sv.preload = 'auto';
+            sv.src = mp4;
+            stageVidLoaded = true;
+            sv.load();
+          }
+        }, 1500);
+
+        // Wave 3: Gently prefetch AgiBot X2 CAD pack so switching robots in Hero is instant
+        setTimeout(() => {
+          if (window._mjViewer && window._mjViewer.prefetchRobot) {
+            window._mjViewer.prefetchRobot('x2');
+          }
+        }, 2800);
+      };
+    })();
+    // Fallback trigger in case Hero WASM takes >4s or runs offline
+    setTimeout(() => { window.startBackgroundPreload && window.startBackgroundPreload(); }, 4000);
     function selectVideo(idx, btn) {
       curVidIdx = idx;
       document.querySelectorAll('.vtab').forEach(b => b.classList.remove('active'));
@@ -3241,6 +3285,7 @@
         dValId: 'mjDVal',
       }).then((api) => {
         window._mjViewer = api;
+        if (window.startBackgroundPreload) window.startBackgroundPreload();
       }).catch((err) => {
         console.error(err);
         st.textContent = 'WASM INIT ERROR';
